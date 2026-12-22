@@ -28,8 +28,11 @@ fwupdate check && fwupdate status     # 看 update 字段
 ```
 
 - LuCI 里也有入口：**系统 → 固件升级**（`luci-app-fwupdate`）
-- 判新旧依据：固件里 `DISTRIB_REVISION`（`/etc/openwrt_release`）与 Release 资产名尾部的 `r<提交数>-<sha>` 比较，所以只有带该后缀的那个 `.bin` 会被选中
-- 校验植入是否成功：`grep DISTRIB_REVISION /etc/openwrt_release` 应输出 `r<六位数>-<7位sha>`
+- 判新旧依据：固件里 `DISTRIB_REVISION`（`/etc/openwrt_release`）与 Release 资产名尾部的 `r<数字>-<sha>` 比大小，只有带该后缀的那个 `.bin` 会被选中
+- 版本号规则：`r<epoch秒>-<7位短sha>`（例：`r1797931554-9db8370`）。用 epoch 秒是因为浅克隆算不出上游提交数、GitHub API 又会限流，而 fwupdate 只要前缀数字单调递增即可
+- 校验植入是否成功：`grep DISTRIB_REVISION /etc/openwrt_release` 应输出如 `DISTRIB_REVISION='r1797931554-9db8370'`
+- 说明：`/etc/build.version`（即 Release 里的 `version.buildinfo`）仍显示 `r0-<sha>`，那是上游 `scripts/getver.sh` 在浅克隆下算的，只作记录，fwupdate 不看它
+- 刷完最新版后 `fwupdate status` 的 `update` 应为 `current`；上游有新提交时再次触发 Actions 就会变成 `available`
 
 ## 三、各插件首次使用要点
 
