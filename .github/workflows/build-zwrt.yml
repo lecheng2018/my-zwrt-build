@@ -239,7 +239,6 @@ jobs:
           retention-days: 14
 
       - name: Publish GitHub Release
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
         uses: softprops/action-gh-release@v2
         with:
