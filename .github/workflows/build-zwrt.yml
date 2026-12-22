@@ -82,10 +82,22 @@ jobs:
           git clone --depth=1 -b "${ZWRT_BRANCH}" "${ZWRT_REPO}" zwrt
           SHA=$(git -C zwrt rev-parse --short HEAD)
           DATE=$(TZ='Asia/Shanghai' date +'%Y%m%d')
+          # 版本号 r<提交数>-<短sha>：浅克隆拿不到提交历史，改问 GitHub API 的 Link 头
+          # （尾页页码 = 该分支提交总数）；拿不到就退回用 epoch 秒数，保证单调递增。
+          COUNT=$(curl -fsS -D - -o /dev/null \
+                    "https://api.github.com/repos/fxfall/ZWRT/commits?sha=${ZWRT_BRANCH}&per_page=1" \
+                  2>/dev/null | tr -d '\r' | grep -i '^link:' \
+                  | grep -oE 'page=[0-9]+' | tail -1 | cut -d= -f2 || true)
+          if ! echo "${COUNT}" | grep -qE '^[0-9]+$' || [ "${COUNT}" -lt 1000 ]; then
+            COUNT=$(date +%s)
+            echo "::warning::拿不到上游提交数，版本号改用 epoch ${COUNT}"
+          fi
+          CODE="r${COUNT}-${SHA}"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
           echo "date=${DATE}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "tag=zwrt-${DATE}-${SHA}-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          echo "ZWRT ${SHA} ($(git -C zwrt log -1 --format='%ad %s' --date=short))"
+          echo "ZWRT ${SHA} code=${CODE} ($(git -C zwrt log -1 --format='%ad %s' --date=short))"
 
       # 必须在 git clone 之后恢复缓存，否则非空 zwrt/ 目录会导致 git clone 失败
       - name: Restore ccache & dl cache
@@ -131,6 +143,9 @@ jobs:
           if [ "${ALL_KMODS}" = "true" ]; then
             echo "CONFIG_ALL_KMODS=y" >> zwrt/.config
           fi
+          # 固件内置版本号（/etc/openwrt_release 的 DISTRIB_REVISION）= r<提交数>-<短sha>，
+          # fwupdate（A1 在线升级）靠它跟 Release 里资产名上的同名后缀比新旧
+          printf '\nCONFIG_VERSION_CODE="%s"\n' "${{ steps.zwrt.outputs.code }}" >> zwrt/.config
           cd zwrt
           make defconfig 2>&1 | tee /tmp/defconfig.log
 
@@ -248,8 +263,17 @@ jobs:
           if [ "${ALL_KMODS}" = "true" ] && [ -d zwrt/bin/targets/zte/zx279133/packages ]; then
             tar -C zwrt/bin/targets/zte/zx279133 -cf - packages | zstd -T0 -9 -o release/zwrt-kmods-packages.tar.zst
           fi
+          # fwupdate（A1 在线升级）只认文件名以 -r<提交数>-<sha>.bin 结尾的资产，
+          # 所以额外放一份带版本号后缀的同内容镜像供 OTA 用（其余资产名保持原样）
+          CODE="${{ steps.zwrt.outputs.code }}"
+          IMG=$(ls release/*star_sg350h-squashfs-sysupgrade.bin 2>/dev/null | head -1 || true)
+          if [ -n "${IMG}" ]; then
+            cp -v "${IMG}" "release/zwrt-star_sg350h-squashfs-sysupgrade-${CODE}.bin"
+            echo "FWUPDATE_CODE=${CODE}" >> "$GITHUB_ENV"
+          fi
           ls -lh release/
-          sha256sum release/* | tee release/SHA256SUMS.txt
+          sha256sum release/* > release/SHA256SUMS.txt
+          cat release/SHA256SUMS.txt
 
       - name: Upload workflow artifact
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
@@ -268,5 +292,9 @@ jobs:
           body: |
             - Source: `fxfall/ZWRT@${{ env.ZWRT_BRANCH }}` (`${{ steps.zwrt.outputs.sha }}`)
             - Target: `zte/zx279133` · Device: `star_sg350h` (STAR SG350H)
+            - Version code: `${{ steps.zwrt.outputs.code }}`（固件的 `DISTRIB_REVISION`）
             - Config: `${{ inputs.config_file || 'configs/my.config' }}`
+
+            **刷机文件**（首次 / 救砖）：`zwrt-zte-zx279133-star_sg350h-initramfs.itb` → `zwrt-zte-zx279133-star_sg350h-squashfs-sysupgrade.bin`
+            **在线升级（fwupdate）**：`zwrt-star_sg350h-squashfs-sysupgrade-${{ steps.zwrt.outputs.code }}.bin`（与上一行内容相同，仅文件名带版本号后缀）
           files: release/*
