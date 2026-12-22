@@ -123,6 +123,7 @@ jobs:
           ALL_KMODS: ${{ inputs.all_kmods || false }}
         run: |
           set -o pipefail
+          cp "${CONFIG_FILE}" /tmp/before.config
           cp "${CONFIG_FILE}" zwrt/.config
           if [ "${ENABLE_CCACHE}" = "true" ]; then
             printf '\nCONFIG_DEVEL=y\nCONFIG_CCACHE=y\n' >> zwrt/.config
@@ -166,7 +167,7 @@ jobs:
 
       # dry_run=true 时打印符号解析诊断（不编译）
       - name: Diagnostics (dry_run)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
           echo "===== defconfig 里含 error 的行 ====="
           grep -n "error:" /tmp/defconfig.log | head -30 || true
@@ -194,6 +195,26 @@ jobs:
           echo "总行数: $(wc -l < zwrt/.config)"
           echo "--- .config 头部 ---"; head -12 zwrt/.config
           echo "--- .config 尾部 ---"; tail -12 zwrt/.config
+          echo
+          echo "===== 元数据里到底有没有这些符号 ====="
+          for s in PACKAGE_luci-app-fwupdate PACKAGE_kmod-usb-net-rtl8152 PACKAGE_arp-scan PACKAGE_iperf3; do
+            printf "%-40s %s\n" "$s" "$(grep -c "^config $s\$" zwrt/tmp/.config-package.in || true)"
+          done
+          echo "tmp 目录内容:"; ls -la zwrt/tmp | head -20
+          echo "config-package.in 行数: $(wc -l < zwrt/tmp/.config-package.in 2>/dev/null || echo NA)"
+          echo "config-package.in 里 PACKAGE_ 符号数: $(grep -c '^config PACKAGE_' zwrt/tmp/.config-package.in || true)"
+          echo "===== 传入 .config 的 PACKAGE 行 ====="
+          grep -E "^CONFIG_PACKAGE_" /tmp/before.config || true
+          echo "===== 结果 .config 中这些包的行 ====="
+          for s in PACKAGE_luci-app-fwupdate PACKAGE_kmod-usb-net-rtl8152 PACKAGE_arp-scan PACKAGE_iperf3 PACKAGE_nano; do
+            printf "%-40s %s\n" "$s" "$(grep -E "^(# )?CONFIG_${s}[= ]" zwrt/.config | head -1)"
+          done
+          echo "===== 元数据里 luci-app-fwupdate 的 depends（完整块） ====="
+          awk '/^config PACKAGE_luci-app-fwupdate$/{f=1} f&&/^config PACKAGE_/&&!/luci-app-fwupdate/{exit} f{print}' zwrt/tmp/.config-package.in | head -30
+          echo "===== 元数据里 kmod-usb-net-rtl8152 的 depends（完整块） ====="
+          awk '/^config PACKAGE_kmod-usb-net-rtl8152$/{f=1} f&&/^config PACKAGE_/&&!/kmod-usb-net-rtl8152/{exit} f{print}' zwrt/tmp/.config-package.in | head -30
+          echo "===== 元数据里 arp-scan 的 depends（完整块） ====="
+          awk '/^config PACKAGE_arp-scan$/{f=1} f&&/^config PACKAGE_/&&!/arp-scan/{exit} f{print}' zwrt/tmp/.config-package.in | head -30
 
       - name: Download sources
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
