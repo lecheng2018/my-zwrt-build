@@ -143,11 +143,13 @@ jobs:
           if [ "${ALL_KMODS}" = "true" ]; then
             echo "CONFIG_ALL_KMODS=y" >> zwrt/.config
           fi
-          # 固件内置版本号（/etc/openwrt_release 的 DISTRIB_REVISION）= r<提交数>-<短sha>，
-          # fwupdate（A1 在线升级）靠它跟 Release 里资产名上的同名后缀比新旧
-          printf '\nCONFIG_VERSION_CODE="%s"\n' "${{ steps.zwrt.outputs.code }}" >> zwrt/.config
+          # 固件内置版本号（/etc/openwrt_release 的 DISTRIB_REVISION 与 version.buildinfo）
+          # 取 include/toplevel.mk 的 REVISION，默认由 getver.sh 从 git 历史算；
+          # 浅克隆算不出提交数（只能是 r0-<sha>），所以命令行直接覆盖成 r<提交数>-<短sha>。
+          # fwupdate（A1 在线升级）就是拿这个跟 Release 资产名上的同名后缀比新旧。
+          CODE="${{ steps.zwrt.outputs.code }}"
           cd zwrt
-          make defconfig 2>&1 | tee /tmp/defconfig.log
+          make REVISION="${CODE}" defconfig 2>&1 | tee /tmp/defconfig.log
 
           # 校验：配置里点名的每个 CONFIG_ 符号都必须真的落进 .config，
           # 否则说明包名写错 / 该包在当前 target 不可用，直接失败而不是静默丢包。
@@ -230,6 +232,11 @@ jobs:
           awk '/^config PACKAGE_kmod-usb-net-rtl8152$/{f=1} f&&/^config PACKAGE_/&&!/kmod-usb-net-rtl8152/{exit} f{print}' zwrt/tmp/.config-package.in | head -30
           echo "===== 元数据里 arp-scan 的 depends（完整块） ====="
           awk '/^config PACKAGE_arp-scan$/{f=1} f&&/^config PACKAGE_/&&!/arp-scan/{exit} f{print}' zwrt/tmp/.config-package.in | head -30
+          echo "===== REVISION 覆盖验证（决定 DISTRIB_REVISION） ====="
+          cd zwrt
+          printf "默认 REVISION: "; make -s --eval='printrev: ; @echo $(REVISION)' printrev 2>/dev/null | tail -1
+          printf "覆盖后 REVISION: "; make -s REVISION="${{ steps.zwrt.outputs.code }}" --eval='printrev: ; @echo $(REVISION)' printrev 2>/dev/null | tail -1
+          cd ..
 
       - name: Download sources
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
@@ -244,10 +251,11 @@ jobs:
         env:
           ENABLE_CCACHE: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_ccache }}
         run: |
+          CODE="${{ steps.zwrt.outputs.code }}"
           if [ "${ENABLE_CCACHE}" = "true" ]; then
             CCACHE_DIR="$PWD/.ccache" ccache -z || true
           fi
-          make -j$(nproc) || make -j1 V=s
+          make -j$(nproc) REVISION="${CODE}" || make -j1 V=s REVISION="${CODE}"
           if [ "${ENABLE_CCACHE}" = "true" ]; then
             echo "===== ccache 命中率统计 ====="
             CCACHE_DIR="$PWD/.ccache" ccache -s || true
