@@ -33,3 +33,16 @@ my-zwrt-build/
 - 已内置默认包：`zte-zx279133` target 默认的 NPU/硬件加密/PON 套件（`luci-app-zte-pon`、`luci-app-zte-sqm`、`luci-theme-design`、`dnsmasq-full`、`firewall4` 等），无需在 `my.config` 重复声明。
 - 工作流在 `make defconfig` 之后会做一次**配置符号校验**：`my.config` 里点名的任何 `CONFIG_` 若被 defconfig 丢掉（包名写错 / 该包不适用于本机型），构建立即失败并列出，避免"静默少插件"。
 - 上游 `next` 分支每次触发都会拉最新；要看某次固件对应的上游提交，看 Release 说明里的 SHA。
+
+## 当前选包（2026-12-22 主人点单）
+
+`A1 A2 A3 A4 A5 A6 A11` + `C1 C2 C4 C5 C6`，逐条见 `configs/my.config`：
+
+- A1 `fwupdate`+`luci-app-fwupdate`：在线升级（OTA 目标仓库改成 `lecheng2018/my-zwrt-build`）
+- A2 `zte-audit`+`luci-app-zte-audit`：NPU L7 行为审计
+- A3 `luci-app-zte-iptv`（自动拉 `zte-iptv-omcproxy` `zte-iptv-msd`）
+- A4 `luci-app-prism`（自动拉 `kmod-nft-tproxy` `kmod-nft-socket` 等）
+- A5 `luci-app-flowproxy`
+- A6 `luci-app-lumen`
+- A11 `luci-app-zmesh`（自动拉 `zmeshd` `zmeshd-ir` `zmesh-ctl`）——本机无 Wi-Fi，按主人要求保留
+- C1 `kmod-usb-net-rtl8152`；C2 `kmod-usb-net-rndis`+`cdc-ncm`+`cdc-ether`；C4 `kmod-fs-{ext4,vfat,exfat,ntfs3}`；C5 `kmod-usb-storage-extras`；C6 `iperf3` `htop` `iftop` `nano` `curl` `arp-scan`
