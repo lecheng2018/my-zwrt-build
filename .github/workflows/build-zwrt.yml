@@ -142,7 +142,7 @@ jobs:
           want_file, dotconfig = sys.argv[1], sys.argv[2]
           got = {}
           for line in open(dotconfig, encoding='utf-8', errors='ignore'):
-              m = re.match(r'^(CONFIG_[A-Za-z0-9_]+)=(.*)$', line.strip())
+              m = re.match(r'^(CONFIG_[A-Za-z0-9_.\-]+)=(.*)$', line.strip())
               if m:
                   got[m.group(1)] = m.group(2)
           missing, mismatched = [], []
