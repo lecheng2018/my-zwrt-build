@@ -82,17 +82,10 @@ jobs:
           git clone --depth=1 -b "${ZWRT_BRANCH}" "${ZWRT_REPO}" zwrt
           SHA=$(git -C zwrt rev-parse --short HEAD)
           DATE=$(TZ='Asia/Shanghai' date +'%Y%m%d')
-          # 版本号 r<提交数>-<短sha>：浅克隆拿不到提交历史，改问 GitHub API 的 Link 头
-          # （尾页页码 = 该分支提交总数）；拿不到就退回用 epoch 秒数，保证单调递增。
-          COUNT=$(curl -fsS -D - -o /dev/null \
-                    "https://api.github.com/repos/fxfall/ZWRT/commits?sha=${ZWRT_BRANCH}&per_page=1" \
-                  2>/dev/null | tr -d '\r' | grep -i '^link:' \
-                  | grep -oE 'page=[0-9]+' | tail -1 | cut -d= -f2 || true)
-          if ! echo "${COUNT}" | grep -qE '^[0-9]+$' || [ "${COUNT}" -lt 1000 ]; then
-            COUNT=$(date +%s)
-            echo "::warning::拿不到上游提交数，版本号改用 epoch ${COUNT}"
-          fi
-          CODE="r${COUNT}-${SHA}"
+          # 版本号 r<epoch秒>-<短sha>：fwupdate 只要求前缀数字单调递增，
+          # 浅克隆算不出上游提交数（getver.sh 只会给 r0-<sha>），GitHub API 又会被限流，
+          # 所以固定用构建时刻的 epoch 秒数，行为稳定可预期。
+          CODE="r$(date +%s)-${SHA}"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
           echo "date=${DATE}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
